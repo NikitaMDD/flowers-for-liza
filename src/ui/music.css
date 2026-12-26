@@ -1,0 +1,67 @@
+#app { --duo-width: min(clamp(105px, 14vw, 176px), 29dvh); }
+.music-player {
+    position: fixed;
+    left: max(2px, 1vw, env(safe-area-inset-left));
+    bottom: max(6px, 1.5dvh, env(safe-area-inset-bottom));
+}
+.music-player button {
+    display: block;
+    position: relative;
+    padding: 0;
+    width: var(--duo-width);
+    aspect-ratio: 160 / 136;
+    border: 0;
+    border-radius: 28%;
+    cursor: pointer;
+    background: transparent;
+    touch-action: manipulation;
+}
+.music-player button:focus-visible { outline: 2px solid #a3dcff; }
+.music-notes { display: none; }
+.music-player.playing .music-notes { display: block; }
+.music-notes i {
+    position: absolute;
+    top: 0;
+    left: 22%;
+    color: #b7e5ff;
+    font: 19px Georgia, serif;
+    pointer-events: none;
+    text-shadow: 0 0 7px #77bfff;
+    animation: rise-note 2.6s ease-out infinite;
+}
+.music-notes i:nth-child(2) { left: 57%; animation-delay: -.85s; color: #ffe4ab; }
+.music-notes i:nth-child(3) { left: 77%; animation-delay: -1.7s; }
+@keyframes rise-note {
+    0% { opacity: 0; transform: translateY(3px); }
+    25% { opacity: 1; }
+    100% { opacity: 0; transform: translate(13px,-65px) rotate(23deg); }
+}
+.music-player [role=status]:not(:empty) {
+    position: absolute;
+    bottom: 110%;
+    width: min(230px, 80vw);
+    background: #100e19ec;
+    color: #ffe5e9;
+    padding: 10px;
+    font: 15px/1.4 Georgia, serif;
+}
+@media (min-aspect-ratio: 4/5) {
+    #app:has(.music-player:not([hidden])) .zoom-hint {
+        left: calc(2vw + var(--duo-width));
+        max-width: max(130px, 39vw - var(--duo-width));
+    }
+    .zoom-hint svg { flex: none; }
+}
+@media (max-aspect-ratio: 4/5) {
+    .music-notes i { left: 10%; }
+    .music-notes i:nth-child(2) { left: 32%; }
+    .music-notes i:nth-child(3) { left: 48%; }
+    #app:has(.music-player:not([hidden])) .zoom-hint {
+        left: calc(var(--duo-width) + 10px);
+        right: 10px;
+        bottom: max(5dvh, calc(env(safe-area-inset-bottom) + 14px));
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .music-notes i { animation: none; top: -18px; }
+}

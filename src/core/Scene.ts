@@ -102,7 +102,7 @@ export class Scene {
         });
 
         this.renderer.setPixelRatio(
-            Math.min(window.devicePixelRatio, 2),
+            this.pixelRatio(),
         )
 
         this.renderer.setSize(
@@ -152,7 +152,7 @@ export class Scene {
         this.scene.add(this.stars, this.opening);
         this.cardController = new CardController(
             this.renderer.domElement, this.camera, this.controls,
-            () => this.controls.enabled && this.flower instanceof Bouquet ? this.flower.paper : undefined,
+            () => this.flower instanceof Bouquet ? this.flower.paper : undefined,
         );
 
         this.secrets = new BouquetSecrets(this.renderer.domElement, this.camera, this.controls);
@@ -230,10 +230,12 @@ export class Scene {
 
     private setupControls(): void {
         this.controls.enableDamping = true;
-        this.controls.dampingFactor = 0.05;
+        this.controls.dampingFactor = 0.12;
 
-        this.controls.enablePan = false;
-        this.controls.zoomToCursor = true;
+        this.controls.enablePan = true;
+        this.controls.screenSpacePanning = true;
+        this.controls.zoomToCursor = false;
+        this.controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
 
         this.controls.minDistance = 2;
         this.controls.maxDistance = Math.max(25, this.frameDistance() * 1.4);
@@ -258,6 +260,10 @@ export class Scene {
         return (mixed ? 2.2 : 1.1) + Math.max(halfHeight, halfWidth / this.camera.aspect) * 1.1 / Math.tan(halfFov);
     }
 
+    private pixelRatio(): number {
+        return Math.min(window.devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.5 : 2);
+    }
+
     private handleResize = (): void => {
         const width = this.container.clientWidth;
         const height = this.container.clientHeight;
@@ -266,10 +272,7 @@ export class Scene {
             return;
         }
 
-        const pixelRatio = Math.min(
-            window.devicePixelRatio,
-            2,
-        );
+        const pixelRatio = this.pixelRatio();
 
         const previous = this.frameDistance();
         this.camera.aspect = width / height;
@@ -309,7 +312,8 @@ export class Scene {
         this.skyTime += deltaTime;
         this.stars.material.uniforms.time.value = this.skyTime;
         this.opening.visible = this.view === 'bouquet';
-        if (this.opening.visible) this.opening.update(deltaTime);
+        // Пока читают открытку, вступление не должно включить управление камерой.
+        if (this.opening.visible && !this.cardController.isOpen) this.opening.update(deltaTime);
         if (!this.opening.playing) this.zoomHint?.showOnce();
         this.gestures.update(deltaTime);
         if (this.controls.enabled) this.controls.update(deltaTime);

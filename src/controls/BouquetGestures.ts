@@ -15,6 +15,7 @@ export class BouquetGestures {
     private readonly pointers = new Set<number>();
     private readonly last = new THREE.Vector2();
     private tap?: PointerEvent;
+    private cardTarget?: THREE.Mesh;
     private trace = false;
     private idle = 0;
 
@@ -41,6 +42,7 @@ export class BouquetGestures {
     private cancel = (): void => {
         this.idle = 0;
         this.tap = undefined;
+        this.cardTarget = undefined;
         this.trace = false;
     };
 
@@ -52,23 +54,25 @@ export class BouquetGestures {
 
     private down = (event: PointerEvent): void => {
         this.cancel();
-        if (!this.controls.enabled) return;
+        if (!this.controls.enabled && !(this.opening.playing && this.opening.seconds >= 6.7)) return;
         this.pointers.add(event.pointerId);
         if (this.pointers.size > 1 || !event.isPrimary || event.button !== 0) return;
         this.tap = event;
         this.last.set(event.clientX, event.clientY);
-        const hit = this.pickFlower(event);
-        this.trace = !hit && !this.petAt(event) && !this.card.hit(event) && !this.butterflyAt(event);
-        if (event.pointerType === 'touch') this.controls.enableRotate = !hit;
+        this.cardTarget = this.card.hit(event);
+        if (!this.controls.enabled) return;
+        const hit = !this.cardTarget && this.pickFlower(event);
+        this.trace = !hit && !this.cardTarget && !this.petAt(event) && !this.butterflyAt(event);
+        if (event.pointerType === 'touch') this.controls.enableRotate = !hit && !this.cardTarget;
     };
 
     private move = (event: PointerEvent): void => {
         this.idle = 0;
+        if (this.tap && this.moved(event, this.tap)) this.tap = undefined;
         if (!this.controls.enabled) return;
         if (event.pointerType === 'mouse' && !event.buttons) {
             this.canvas.style.cursor = this.card.hit(event) || this.butterflyAt(event) || this.petAt(event) ? 'pointer' : '';
         }
-        if (this.tap && this.moved(event, this.tap)) this.tap = undefined;
         if (!this.trace || this.tap || this.motion.matches || !this.pointers.has(event.pointerId)) return;
         const bounds = this.canvas.getBoundingClientRect();
         const dx = event.clientX - this.last.x, dy = event.clientY - this.last.y;
@@ -88,14 +92,15 @@ export class BouquetGestures {
         if (!this.pointers.delete(event.pointerId)) return;
         if (!this.pointers.size) this.controls.enableRotate = true;
         const tap = this.tap;
+        const card = this.cardTarget;
         this.cancel();
-        if (!tap || event.type === 'pointercancel' || !this.controls.enabled ||
+        if (!tap || event.type === 'pointercancel' ||
             this.moved(event, tap) || event.timeStamp - tap.timeStamp > 500) return;
 
+        if (card) return this.card.open(card);
+        if (!this.controls.enabled) return;
         const pet = this.petAt(event);
         if (pet) return this.secrets.greet(pet);
-        const card = this.card.hit(event);
-        if (card && this.card.hit(tap)) return this.card.open(card);
         const hit = this.pickFlower(event);
         const butterfly = this.butterflyAt(event);
         if (butterfly && (!hit || this.camera.position.distanceTo(butterfly.position) < hit.distance)) {
@@ -153,7 +158,8 @@ export class BouquetGestures {
     public update(dt: number): void {
         this.sparks.update(dt);
         if (this.debug || !this.opening.visible || !this.controls.enabled || this.pointers.size ||
-            this.motion.matches || document.hidden || this.controls.getDistance() < this.controls.position0.z * 0.85) {
+            this.motion.matches || document.hidden || this.controls.target.distanceToSquared(this.controls.target0) > .0001 ||
+            Math.abs(this.controls.getDistance() / this.controls.position0.z - 1) > .001) {
             this.idle = 0;
             return;
         }

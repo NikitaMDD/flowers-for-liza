@@ -16,6 +16,7 @@ export const flowerWords = {
         'искренняя',
         'талантливая',
         'смешная',
+        'заботливая'
     ],
 
     feelings: [
@@ -27,7 +28,6 @@ export const flowerWords = {
         'счастье',
         'вдохновение',
         'смех',
-        'бабочки',
     ],
 
     flowers: [

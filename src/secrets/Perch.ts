@@ -60,14 +60,9 @@ export class Perch {
         dv.crossVectors(this.side,du).normalize();
         this.frame.makeBasis(du,dv,this.side);
         pet.quaternion.setFromRotationMatrix(this.frame);
-        // Голова над складкой, туловище уходит под бумагу.
-        if (this.axis === 'rim' && !this.reverse) {
-            pet.rotateY(.48);
-            pet.rotateZ(-.35);
-        }
         if (this.axis === 'petal') pet.rotateY(-.33);
         pet.scale.setScalar(this.size);
-        pet.position.copy(this.origin).addScaledVector(dv,this.size * (this.axis === 'rim' ? .128 : .158));
+        pet.position.copy(this.origin).addScaledVector(dv,this.size * (this.axis === 'rim' ? .225 : this.axis === 'petal' ? .245 : .18));
         if (this.fitted !== geometry) {
             pet.updateMatrix();
             const transform = pet.matrix.clone().invert().multiply(this.mesh.matrixWorld);

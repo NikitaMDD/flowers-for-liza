@@ -3,42 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const names = ['Ризотто', 'Бодхи', 'Гранат', 'Чекушка'] as const;
 export type Pet = typeof names[number];
-const { sin, cos, PI } = Math;
+const { sin, cos } = Math;
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-
-// Сечения вдоль позвоночника. У хвоста свой шарнир и сужение к кончику.
-function skin(pet: Pet, tail: boolean): THREE.BufferGeometry {
-    const dark = pet === 'Гранат' || pet === 'Чекушка';
-    const base = new THREE.Color(pet === 'Ризотто' ? '#efbd53' : pet === 'Бодхи' ? '#df853e' : '#272337');
-    const ink = new THREE.Color(dark ? '#ec5325' : pet === 'Бодхи' ? '#39222a' : '#693c29');
-    const cream = new THREE.Color(dark ? '#352338' : '#ffddba');
-    const geo = new THREE.PlaneGeometry(1, 1, 64, 32);
-    const { position, uv } = geo.attributes;
-    const colors = [];
-    const curve = new THREE.CatmullRomCurve3(tail
-        ? [v(0,0,0), v(.29,0,-.05), v(.55,.02,-.26), v(.54,.06,-.55), v(.28,.11,-.68)]
-        : [v(-.49,.03,0), v(-.2,0,.03), v(.13,0,0), v(.44,0,0)]);
-    for (let i = 0; i < position.count; i++) {
-        const t = uv.getX(i), a = uv.getY(i) * 2 * PI;
-        const p = curve.getPointAt(t);
-        const dir = curve.getTangentAt(t);
-        const r = tail
-            ? (.096 + (dark ? .012 : .075) * sin(PI*t)) * (1 - t**1.65)
-            : .097 + (dark ? .053 : .084) * sin(PI*t);
-        p.addScaledVector(v(-dir.z, 0, dir.x), cos(a)*r);
-        p.y += sin(a)*r*.83;
-        position.setXYZ(i, p.x, p.y, p.z);
-        const spotted = cos(t*37 + 2*sin(a*4)) + sin(a*8 + 1.4*sin(t*19)) > 1.05;
-        const stripe = cos(t*(tail ? 32 : 15) + .43*sin(a*3)) > -.1;
-        const mark = pet === 'Ризотто' ? spotted : pet === 'Бодхи' ? stripe : sin(a) < .32 && sin(a) > -.55;
-        const color = (mark ? ink : tail && !dark && t > .32 ? cream : base).clone();
-        if (sin(a) < -.58) color.lerp(cream, .92);
-        colors.push(color.r, color.g, color.b);
-    }
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    geo.computeVertexNormals();
-    return geo;
-}
 
 export class Lizard extends THREE.Group {
     public readonly head = new THREE.Group();
@@ -50,21 +16,25 @@ export class Lizard extends THREE.Group {
     private readonly buildLegs: (grip: (point: THREE.Vector3) => THREE.Vector3) => THREE.Mesh;
     private readonly material: THREE.MeshPhongMaterial;
 
-    constructor(public readonly pet: Pet) {
+    constructor(public readonly pet: Pet, model: THREE.Group) {
         super();
         const dark = pet === 'Гранат' || pet === 'Чекушка';
         const gold = pet === 'Ризотто';
-        const tone = dark ? '#342637' : gold ? '#edbb55' : '#dd8846';
-        const foot = dark ? '#674254' : gold ? '#dfa568' : '#e5a078';
+        const part = (key: string) => {
+            const mesh = model.getObjectByName(key + names.indexOf(pet));
+            if (!(mesh instanceof THREE.Mesh)) throw new Error('Missing lizard mesh: ' + key);
+            return new THREE.Mesh(mesh.geometry, this.material);
+        };
+        const foot = dark ? '#332637' : gold ? '#dfa568' : '#e5a078';
         this.material = new THREE.MeshPhongMaterial({
             vertexColors: true, shininess: dark ? 46 : 14, specular: dark ? 0x565467 : 0x27201f,
             // Рисуем после дальних букв, до ближних и полупрозрачной бумаги.
             side: THREE.DoubleSide, transparent: true, forceSinglePass: true,
         });
-        // Объединяем неподвижные детали каждой части, включая пальцы и глаза.
+        // Объединяем неподвижные детали каждой части, включая пальцы.
         const pieces: THREE.BufferGeometry[] = [];
         const oval = (center: THREE.Vector3, x: number, y: number, z: number, color: string) => {
-            const shape = y < .06 && color === foot ? new THREE.SphereGeometry(1, 8, 5) : new THREE.SphereGeometry(1, 16, 10);
+            const shape = new THREE.SphereGeometry(1, 8, 5);
             shape.scale(x,y,z).translate(center.x, center.y, center.z);
             const rgb = new THREE.Color(color);
             const attr = new THREE.BufferAttribute(new Float32Array(shape.attributes.position.count * 3), 3);
@@ -85,8 +55,7 @@ export class Lizard extends THREE.Group {
             pieces.length = 0;
             return mesh;
         };
-        pieces.push(skin(pet, false));
-        this.body.add(finish());
+        this.body.add(part('Body'));
         this.limbs = new THREE.Mesh(new THREE.BufferGeometry(),this.material);
         this.body.add(this.limbs);
         this.buildLegs = grip => {
@@ -123,27 +92,14 @@ export class Lizard extends THREE.Group {
             }
             return finish();
         };
-        this.tail = new THREE.Mesh(skin(pet,true),this.material);
+        this.tail = part('Tail');
         this.tail.position.x = .42;
+        if (pet === 'Чекушка') this.tail.rotation.set(.55, 0, .55);
         this.body.add(this.tail);
         this.head.position.set(-.37,.035,0);
-        oval(v(-.14,.015,0),.245,.164,.203,tone);
-        oval(v(-.29,-.027,0),.17,.102,.153,tone);
-        oval(v(-.235,-.087,0),.215,.065,.158,dark ? '#c7472b' : '#f7d8ac');
-        for (const side of [-1,1]) {
-            oval(v(-.41,.016,side*.071),.016,.014,.014,'#321a20');
-            if (gold) for (let i=0; i<4; i++) {
-                oval(v(-.045-i*.067,.15-i*i*.006,side*(.064+.025*sin(i*3.8))),.026,.018,.024,'#80452b');
-            }
-        }
-        this.head.add(finish());
+        this.head.add(part('Head'));
         this.eyes.position.set(-.22,.058,0);
-        for (const side of [-1,1]) {
-            oval(v(0,0,side*.168),.081,.084,.05,dark ? '#d68238' : '#ffe4ad');
-            oval(v(-.012,0,side*.182),.069,.072,.054,'#140f19');
-            oval(v(-.04,.032,side*.224),.019,.019,.012,'#ffffff');
-        }
-        this.eyes.add(finish());
+        this.eyes.add(part('Eyes'));
         this.head.add(this.eyes);
         this.body.add(this.head);
         this.body.scale.x = pet === 'Чекушка' ? 1.24 : 1;

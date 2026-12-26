@@ -18,7 +18,8 @@ function restore(): Set<Pet> {
 
 export class BouquetSecrets extends THREE.Group {
     private readonly found = restore();
-    private readonly pets = names.map(name => new Lizard(name));
+    private readonly pets: Lizard[] = [];
+    private disposed = false;
     private readonly stars = new Constellation();
     private readonly label = document.createElement('span');
     private readonly seal = document.createElement('dialog');
@@ -28,7 +29,7 @@ export class BouquetSecrets extends THREE.Group {
     private current?: Lizard;
     private remaining = 0;
     private approvalPending = false;
-    private approved = false;
+
     private time = 0;
     private bouquet?: Bouquet;
     private perches: Perch[] = [];
@@ -41,7 +42,8 @@ export class BouquetSecrets extends THREE.Group {
         super();
         const light = new THREE.DirectionalLight('#fff0dd', 1.65);
         light.position.set(-4,7,5);
-        this.add(...this.pets, new THREE.HemisphereLight('#fff5fc','#d999b2',1.55), light);
+        void this.loadPets().catch(error => console.error('Не удалось загрузить ящерок', error));
+        this.add(new THREE.HemisphereLight('#fff5fc','#d999b2',1.55), light);
 
         this.label.className = 'pet-name';
         this.label.setAttribute('role','status');
@@ -51,10 +53,42 @@ export class BouquetSecrets extends THREE.Group {
             <strong>Одобрено ✓</strong>
             <p>кажется, этот букет прошёл проверку всех четырёх экспертов ♡</p>
             <small>${names.join(' · ')}</small>`;
-        this.seal.querySelector('button')!.onclick = () => this.seal.close();
+        const close = () => {
+            if (this.seal.classList.contains('closing')) return;
+            if (this.motion.matches) return this.seal.close();
+            this.seal.classList.add('closing');
+            const animation = this.seal.getAnimations()[0];
+            const finish = () => {
+                this.seal.close();
+                this.seal.classList.remove('closing');
+            };
+            if (animation) void animation.finished.then(finish, finish);
+            else finish();
+        };
+        this.seal.querySelector('button')!.onclick = close;
+        this.seal.oncancel = event => {
+            event.preventDefault();
+            close();
+        };
         this.seal.onclose = () => { this.controls.enabled = true; };
         this.stars.root.hidden = true;
         document.body.append(this.stars.root, this.label, this.seal);
+    }
+
+    private async loadPets(): Promise<void> {
+        const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+        if (this.disposed) return;
+        const { scene } = await new GLTFLoader().loadAsync(import.meta.env.BASE_URL + 'models/lizards.glb');
+        if (this.disposed) return;
+        for (const name of names) {
+            const pet = new Lizard(name, scene);
+            pet.visible = false;
+            this.pets.push(pet);
+            this.add(pet);
+        }
+        scene.traverse(node => {
+            if (node instanceof THREE.Mesh) node.material.dispose();
+        });
     }
 
     private headPosition(pet: Lizard): THREE.Vector3 {
@@ -103,9 +137,19 @@ export class BouquetSecrets extends THREE.Group {
         pet.greet();
         this.current = pet;
         this.label.textContent = pet.pet;
-        this.remaining = 2.25;
+        this.remaining = 2.8;
+        this.label.hidden = false;
+        this.label.style.opacity = '1';
+        if (!this.motion.matches) {
+            this.label.getAnimations().forEach(animation => animation.cancel());
+            this.label.animate([
+                { opacity: 0, translate: '0 8px' },
+                { opacity: 1, translate: '0 0' },
+            ], { duration: 450, easing: 'ease-out' });
+        }
         if (!this.found.has(pet.pet)) {
             this.found.add(pet.pet);
+            this.approvalPending = this.found.size === names.length;
             try { localStorage.setItem(storageKey,JSON.stringify([...this.found])); }
             catch { /* Прогресс остаётся в памяти вкладки. */ }
         }
@@ -113,7 +157,6 @@ export class BouquetSecrets extends THREE.Group {
             this.pets[2].greet();
             this.pets[3].greet();
         }
-        this.approvalPending = !this.approved && this.found.size === names.length;
     }
 
     public update(dt: number, bouquet: Bouquet | undefined, introTime: number): void {
@@ -126,10 +169,10 @@ export class BouquetSecrets extends THREE.Group {
         if (this.bouquet !== bouquet) {
             this.bouquet = bouquet;
             this.perches = [
-                new Perch(bouquet.paper.outerSheet, .9375, .015, 'rim', .82),
-                new Perch(bouquet.paper.ribbon.rightLoop, .73, 0, 'rim', .79, true),
-                new Perch(bouquet.stems[4].stem.leaves[1].collider, .5, .82, 'leaf', .76),
-                new Perch(bouquet.stems[2].petals[1].petal.collider, .73, .52, 'petal', .69),
+                new Perch(bouquet.paper.outerSheet, 222 / 256, 0, 'rim', .82),
+                new Perch(bouquet.paper.ribbon.rightLoop, .47, 0, 'rim', .79, true),
+                new Perch(bouquet.stems[4].stem.leaves[1].collider, .5, .65, 'leaf', .76),
+                new Perch(bouquet.stems[2].petals[1].petal.collider, .77, .52, 'petal', .69),
             ];
         }
         this.time += dt;
@@ -150,12 +193,11 @@ export class BouquetSecrets extends THREE.Group {
         const y = THREE.MathUtils.clamp((1-p.y)*innerHeight/2-24,38,innerHeight-12);
         this.label.style.left = x+'px';
         this.label.style.top = y+'px';
-        this.label.style.opacity = this.remaining < .35 ? '0' : '1';
+        this.label.style.opacity = this.remaining < .45 ? '0' : '1';
         if (this.remaining <= 0) {
             this.current = undefined;
             if (this.approvalPending) {
                 this.approvalPending = false;
-                this.approved = true;
                 this.controls.enabled = false;
                 this.seal.showModal();
             }
@@ -163,6 +205,7 @@ export class BouquetSecrets extends THREE.Group {
     }
 
     public dispose(): void {
+        this.disposed = true;
         this.stars.dispose();
         this.seal.remove();
         this.label.remove();

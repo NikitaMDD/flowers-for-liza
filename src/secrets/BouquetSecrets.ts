@@ -11,7 +11,11 @@ const storageKey = 'flowers-for-liza:experts:v1';
 function restore(): Set<Pet> {
     try {
         const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
-        if (Array.isArray(saved)) return new Set(names.filter(name => saved.includes(name)));
+        if (Array.isArray(saved)) {
+            const found = new Set(names.filter(name => saved.includes(name)));
+            // Старые версии сохраняли и завершённый поиск.
+            if (found.size < names.length) return found;
+        }
     } catch { /* Хранилище недоступно или запись повреждена. */ }
     return new Set();
 }
@@ -28,7 +32,6 @@ export class BouquetSecrets extends THREE.Group {
     private readonly point = new THREE.Vector3();
     private current?: Lizard;
     private remaining = 0;
-    private approvalPending = false;
 
     private time = 0;
     private bouquet?: Bouquet;
@@ -149,7 +152,6 @@ export class BouquetSecrets extends THREE.Group {
         }
         if (!this.found.has(pet.pet)) {
             this.found.add(pet.pet);
-            this.approvalPending = this.found.size === names.length;
             try { localStorage.setItem(storageKey,JSON.stringify([...this.found])); }
             catch { /* Прогресс остаётся в памяти вкладки. */ }
         }
@@ -196,10 +198,12 @@ export class BouquetSecrets extends THREE.Group {
         this.label.style.opacity = this.remaining < .45 ? '0' : '1';
         if (this.remaining <= 0) {
             this.current = undefined;
-            if (this.approvalPending) {
-                this.approvalPending = false;
-                this.controls.enabled = false;
+            if (this.found.size === names.length) {
                 this.seal.showModal();
+                this.controls.enabled = false;
+                this.found.clear();
+                try { localStorage.removeItem(storageKey); }
+                catch { /* Новый поиск продолжится в памяти вкладки. */ }
             }
         }
     }

@@ -1,135 +1,79 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { fallbackDuo } from './fallbackDuo';
 
-const ink = '#161523', white = '#fff9f1', gold = '#ffcb28', blue = '#568aff';
-type XY = [number, number];
+function rig(pair: THREE.Group) {
+    const joint = (name: string) => {
+        const part = pair.getObjectByName(name);
+        if (!part) throw new Error(`Missing model node: ${name}`);
+        return part;
+    };
+    const ears = ['EarNear','EarFar'].map(name => joint(name) as THREE.Mesh);
+    return {
+        ears, pair, head: joint('Head'), bird: joint('Bird'), pupil: joint('Eye'),
+        lid: joint('Lid'), birdEye: joint('BirdEye'), wing: joint('Wing'), tail: joint('Tail'),
+    };
+}
 
-// Рельефные детали в локальных координатах головы, туловища и птицы.
-// Цвет запечён в вершинах, чтобы объединить детали одного подвижного узла.
-class Parts {
-    private pieces: THREE.BufferGeometry[] = [];
-
-    private add(g: THREE.BufferGeometry, color: string) {
-        const geometry = g.index ? g.toNonIndexed() : g;
-        const tint = new THREE.Color(color);
-        const rgb = new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count * 3), 3);
-        for (let i = 0; i < rgb.count; i++) rgb.setXYZ(i,tint.r,tint.g,tint.b);
-        geometry.setAttribute('color', rgb);
-        geometry.deleteAttribute('uv');
-        this.pieces.push(geometry);
-    }
-
-    oval(x: number,y: number,z: number,w: number,h: number,d: number,color: string,angle = 0) {
-        this.add(new THREE.SphereGeometry(1,24,16).scale(w,h,d).rotateZ(angle).translate(x,y,z),color);
-    }
-
-    stroke(points: XY[], z: number, radius: number, color = ink) {
-        const path = new THREE.CatmullRomCurve3(points.map(([x,y]) => new THREE.Vector3(x,y,z)));
-        this.add(new THREE.TubeGeometry(path,24,radius,8),color);
-    }
-
-    form(shape: THREE.Shape, z: number, bevel: number, color: string) {
-        this.add(new THREE.ExtrudeGeometry(shape, {
-            depth: 2, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 5, curveSegments: 12,
-        }).translate(0,0,z),color);
-    }
-
-    finish(material: THREE.Material) {
-        const mesh = new THREE.Mesh(mergeGeometries(this.pieces),material);
-        this.pieces = [];
-        return mesh;
-    }
+function release(pair: THREE.Group) {
+    const materials = new Set<THREE.Material>();
+    pair.traverse(obj => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        obj.geometry.dispose();
+        materials.add(obj.material);
+    });
+    materials.forEach(material => material.dispose());
 }
 
 export class MusicDuo {
     private readonly scene = new THREE.Scene();
     private readonly camera = new THREE.OrthographicCamera(-80,80,68,-68,1,400);
-    private readonly pair = new THREE.Group();
-    private readonly head = new THREE.Group();
-    private readonly bird = new THREE.Group();
-    private readonly pupil = new THREE.Group();
-    private readonly lid = new THREE.Group();
-    private readonly birdEye = new THREE.Group();
-    private readonly material = new THREE.MeshStandardMaterial({vertexColors:true, roughness:.74});
+    private model?: ReturnType<typeof rig>;
+    private readonly deadline = performance.now() + 2500;
+    private loading = true;
+    private disposed = false;
     private readonly viewport = new THREE.Vector4();
     private energy = 0;
 
     constructor() {
         this.camera.position.z = 200;
-        const key = new THREE.DirectionalLight('#fff8eb',1.8);
+        const key = new THREE.DirectionalLight('#fff8eb',1.45);
+        const rim = new THREE.DirectionalLight('#b7d5ff',1.6);
+        rim.position.set(2,4,-5);
+        this.scene.add(rim);
         key.position.set(-4,8,7);
-        this.scene.add(this.pair, key, new THREE.HemisphereLight('#fffaff','#c7b9ff',1.95));
-        const p = new Parts();
-        // Лапы, хвост, пятно на спине и ошейник.
-        p.oval(-52,-46,-6,16,5,4,white,-.36);
-        p.oval(-30,-31,0,20,25,11,white,-.24);
-        p.oval(-39,-30,8,8,11,3,ink,.2);
-        p.oval(-23,-10,0,10,19,8,white);
-        p.oval(-8,-49,3,20,8,7,white,.08);
-        p.oval(-23,-54,9,23,8,6,white,.06);
-        p.stroke([[-9,-50],[-7,-54],[-7,-57]],15,.75);
-        p.stroke([[-15,-50],[-13,-54],[-13,-58]],15,.75);
-        p.oval(-18,-28,11,6.6,15,5,white,.38);
-        p.oval(-10,-39,12,9,6,5,white);
-        p.stroke([[-9,-39],[-8,-42],[-8,-44]],17,.75);
-        p.stroke([[-35,-10],[-24,-12],[-12,-11]],10,2.4,'#e94951');
-        this.pair.add(p.finish(this.material));
+        this.scene.add(key, new THREE.HemisphereLight('#fffaff','#c2caff',1.76));
+        void this.load();
+    }
 
-        this.head.position.set(-23,-4,2);
-        const face = new THREE.Shape();
-        face.moveTo(-2,3);
-        face.bezierCurveTo(-31,5,-36,43,-17,53);
-        face.bezierCurveTo(-4,62,11,55,17,44);
-        face.bezierCurveTo(32,42,45,43,51,30);
-        face.bezierCurveTo(61,1,37,2,20,5);
-        face.bezierCurveTo(11,6,10,1,-2,3);
-        p.form(face,-3,4,white);
-        p.oval(51,35,3,7.8,6.8,6,ink,-.22);
-        p.oval(53,38,8,2,1.1,1,'#858699');
-        p.stroke([[13,45],[11,42],[10,39]],3.5,1.1);
-        p.stroke([[10,13],[15,10],[22,9],[30,10]],3.5,1.05);
-        p.oval(-18,17,5,14,24,6,ink,-.39);
-        // Обод и чашка наушников движутся вместе с головой.
-        p.stroke([[-19,53],[-12,62],[-5,62],[-3,51],[-7,21]],10,4,ink);
-        p.stroke([[-19,53],[-12,62],[-5,62],[-3,51],[-7,21]],13,2.85,blue);
-        p.oval(-9,21,11,14,14,5,ink);
-        p.oval(-9,21,14,12.4,12.4,5,'#ffce65');
-        p.oval(-9,21,17,9.3,9.3,4,'#254a99');
-        p.oval(-9,21,19,7.5,7.5,3,blue);
-        p.oval(-9,21,22,3,3,1.5,'#b3ddff');
-        this.head.add(p.finish(this.material),this.pupil,this.lid);
-        this.pupil.position.set(17,30,4);
-        p.oval(0,0,0,1.95,4,1.6,ink,.12);
-        this.pupil.add(p.finish(this.material));
-        p.stroke([[13,30],[17,28],[21,30]],4,1.2);
-        this.lid.add(p.finish(this.material));
-        this.pair.add(this.head);
-
-        // Вудсток смотрит на Снупи.
-        this.bird.position.set(40,-58,0);
-        for (const x of [-4,5]) {
-            p.stroke([[x,13],[x,4],[x-8,2]],0,1.4,'#ffb328');
+    private async load(): Promise<void> {
+        let pair: THREE.Group | undefined;
+        try {
+            const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+            if (this.disposed) return;
+            const url = import.meta.env.BASE_URL + 'models/music-duo.glb';
+            pair = (await new GLTFLoader().loadAsync(url)).scene;
+            if (this.disposed || this.model) return release(pair);
+            this.model = rig(pair);
+            this.scene.add(pair);
+        } catch (error) {
+            if (pair) release(pair);
+            if (!this.disposed) console.warn('Не удалось загрузить модель музыкальной пары', error);
+        } finally {
+            this.loading = false;
         }
-        p.oval(1,17,0,9,10,6,gold,.3);
-        p.oval(11,14,-1,9,3,3,gold,.35);
-        p.oval(5,17,5,7,4,3,'#ec9319',-.28);
-        p.oval(-2,33,1,12,10,7,gold);
-        p.oval(-12,31,2,10,5.6,5,gold,.25);
-        for (let i=0;i<4;i++) {
-            const x = -6+i*4;
-            p.stroke([[x,39],[x+2,44],[x+1,49-i]],1,1.65,gold);
-        }
-        p.stroke([[7,39],[13,40],[16,43]],1,1.45,gold);
-        p.stroke([[9,35],[15,35],[18,37]],1,1.4,gold);
-        this.bird.add(p.finish(this.material),this.birdEye);
-        this.birdEye.position.set(-6,35,8);
-        p.oval(0,0,0,1.2,2.4,1,ink);
-        this.birdEye.add(p.finish(this.material));
-        this.pair.add(this.bird);
     }
 
     public draw(renderer: THREE.WebGLRenderer, rect: DOMRect, angle: number, zoom: number,
         dt: number, time: number, audioTime: number, playing: boolean, still: boolean): void {
+        // Если загрузка не успела за вступлением, оставляем резервную пару
+        // до конца сеанса, чтобы модели не сменились на глазах.
+        if (!this.model) {
+            // При отключённом вступлении даём модели время загрузиться.
+            if (this.loading && performance.now() < this.deadline) return;
+            this.model = fallbackDuo();
+            this.scene.add(this.model.pair);
+        }
+        const { ears, pair, head, bird, pupil, lid, birdEye, wing, tail } = this.model;
         const energy = playing ? 1 : 0;
         this.energy = still ? energy : THREE.MathUtils.damp(this.energy,energy,9,dt);
         // Удары в присланной записи начинаются с 0.09 с и повторяются через 0.75 с.
@@ -139,16 +83,24 @@ export class MusicDuo {
         const flight = Math.min(1, (phase-Math.floor(phase))/.68);
         const hop = still ? 0 : this.energy * 4*flight*(1-flight);
         const idle = still ? 0 : (1-this.energy)*Math.sin(time*1.65);
-        this.head.rotation.z = -.055 + idle*.036 + this.energy*.06 - beat*.145;
-        this.head.position.y = -4 + idle*.75 - beat*1.25;
-        this.pupil.visible = this.energy < .48;
-        this.lid.visible = !this.pupil.visible;
-        this.pupil.scale.y = !still && time%4.2 > 4.05 ? .1 : 1;
-        this.birdEye.scale.y = !still && time%3.25 > 3.12 ? .12 : 1;
-        this.bird.position.y = -58 + hop*16;
-        this.bird.rotation.z = -.09 + idle*.08 - hop*.18;
-        this.pair.rotation.y = still ? 0 : .19*Math.sin(angle);
-        this.pair.scale.setScalar(still ? 1 : THREE.MathUtils.clamp(1+(zoom-1)*.06,.96,1.02));
+        head.rotation.z = -.055 + idle*.036 + this.energy*.06 - beat*.145;
+        head.position.y = -4 + idle*.75 - beat*1.25;
+        pupil.visible = this.energy < .48;
+        lid.visible = !pupil.visible;
+        const blink = (period: number) => still ? 1 :
+            .08 + .92 * THREE.MathUtils.smoothstep(Math.abs(time%period - period + .1), .01, .1);
+        pupil.scale.y = blink(4.2);
+        birdEye.scale.y = blink(3.25);
+        const swing = still ? 0 : this.energy * Math.sin(phase * 2*Math.PI);
+        for (const ear of ears) {
+            if (ear.morphTargetInfluences) ear.morphTargetInfluences[0] = .5 + .45*swing + .05*idle;
+        }
+        bird.position.y = -58 + hop*16;
+        bird.rotation.z = -.09 + idle*.08 - hop*.18;
+        wing.rotation.z = idle*.06 + hop*.85 - beat*.12;
+        tail.rotation.z = idle*.08 + beat*.27;
+        pair.rotation.y = still ? 0 : .19*Math.sin(angle);
+        pair.scale.setScalar(still ? .96 : THREE.MathUtils.clamp(.96+(zoom-1)*.06,.93,.98));
 
         // Рисуем поверх готового кадра без второго WebGL-контекста и bloom.
         renderer.getViewport(this.viewport);
@@ -162,7 +114,7 @@ export class MusicDuo {
     }
 
     public dispose(): void {
-        this.scene.traverse(obj => { if (obj instanceof THREE.Mesh) obj.geometry.dispose(); });
-        this.material.dispose();
+        this.disposed = true;
+        if (this.model) release(this.model.pair);
     }
 }

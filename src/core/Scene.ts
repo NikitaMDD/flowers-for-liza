@@ -261,7 +261,7 @@ export class Scene {
     }
 
     private pixelRatio(): number {
-        return Math.min(window.devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.5 : 2);
+        return Math.min(window.devicePixelRatio, 2);
     }
 
     private handleResize = (): void => {

@@ -193,8 +193,7 @@ export class BouquetSecrets extends THREE.Group {
         this.label.hidden = Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || Math.abs(p.z) > 1;
         const x = THREE.MathUtils.clamp((1+p.x)*innerWidth/2,60,innerWidth-60);
         const y = THREE.MathUtils.clamp((1-p.y)*innerHeight/2-24,38,innerHeight-12);
-        this.label.style.left = x+'px';
-        this.label.style.top = y+'px';
+        this.label.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -100%)`;
         this.label.style.opacity = this.remaining < .45 ? '0' : '1';
         if (this.remaining <= 0) {
             this.current = undefined;

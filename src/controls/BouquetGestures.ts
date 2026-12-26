@@ -15,7 +15,7 @@ export class BouquetGestures {
     private readonly pointers = new Set<number>();
     private readonly last = new THREE.Vector2();
     private tap?: PointerEvent;
-    private cardTarget?: THREE.Mesh;
+    private readonly bounds = new THREE.Sphere();
     private trace = false;
     private idle = 0;
 
@@ -42,14 +42,12 @@ export class BouquetGestures {
     private cancel = (): void => {
         this.idle = 0;
         this.tap = undefined;
-        this.cardTarget = undefined;
         this.trace = false;
     };
 
     private reset = (): void => {
         this.cancel();
         this.pointers.clear();
-        this.controls.enableRotate = true;
     };
 
     private down = (event: PointerEvent): void => {
@@ -59,11 +57,20 @@ export class BouquetGestures {
         if (this.pointers.size > 1 || !event.isPrimary || event.button !== 0) return;
         this.tap = event;
         this.last.set(event.clientX, event.clientY);
-        this.cardTarget = this.card.hit(event);
-        if (!this.controls.enabled) return;
-        const hit = !this.cardTarget && this.pickFlower(event);
-        this.trace = !hit && !this.cardTarget && !this.petAt(event) && !this.butterflyAt(event);
-        if (event.pointerType === 'touch') this.controls.enableRotate = !hit && !this.cardTarget;
+        if (!this.controls.enabled || this.motion.matches) return;
+        // На touch достаточно приблизительно определить фон для искр.
+        // Точные попадания проверяем только после тапа, вращение доступно везде.
+        if (event.pointerType === 'touch') {
+            this.setRay(event);
+            this.trace = !this.flower().colliders.some(({ geometry, matrixWorld }) => {
+                if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+                this.bounds.copy(geometry.boundingSphere!).applyMatrix4(matrixWorld);
+                return this.ray.ray.intersectsSphere(this.bounds);
+            });
+        } else {
+            this.trace = !this.pickFlower(event) && !this.card.hit(event) &&
+                !this.petAt(event) && !this.butterflyAt(event);
+        }
     };
 
     private move = (event: PointerEvent): void => {
@@ -90,16 +97,16 @@ export class BouquetGestures {
 
     private up = (event: PointerEvent): void => {
         if (!this.pointers.delete(event.pointerId)) return;
-        if (!this.pointers.size) this.controls.enableRotate = true;
         const tap = this.tap;
-        const card = this.cardTarget;
         this.cancel();
         if (!tap || event.type === 'pointercancel' ||
             this.moved(event, tap) || event.timeStamp - tap.timeStamp > 500) return;
 
+        this.camera.updateMatrixWorld();
+        const card = this.card.hit(tap);
         if (card) return this.card.open(card);
         if (!this.controls.enabled) return;
-        const pet = this.petAt(event);
+        const pet = this.petAt(tap);
         if (pet) return this.secrets.greet(pet);
         const hit = this.pickFlower(event);
         const butterfly = this.butterflyAt(event);
@@ -125,13 +132,17 @@ export class BouquetGestures {
         if (bouquet instanceof Bouquet) return this.secrets.pick(event, bouquet);
     }
 
-    private pickFlower(event: PointerEvent) {
+    private setRay(event: PointerEvent): void {
         const rect = this.canvas.getBoundingClientRect();
         this.camera.updateMatrixWorld();
         this.ray.setFromCamera(new THREE.Vector2(
             (event.clientX - rect.left) / rect.width * 2 - 1,
             1 - (event.clientY - rect.top) / rect.height * 2,
         ), this.camera);
+    }
+
+    private pickFlower(event: PointerEvent) {
+        this.setRay(event);
         return this.ray.intersectObjects(this.flower().colliders, false)[0];
     }
 
@@ -152,7 +163,7 @@ export class BouquetGestures {
     }
 
     public get rotating(): boolean {
-        return this.pointers.size > 0 && this.controls.enableRotate;
+        return this.pointers.size > 0 && !this.tap;
     }
 
     public update(dt: number): void {

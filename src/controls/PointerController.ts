@@ -199,9 +199,10 @@ export class PointerController {
             this.screenPosition,
         );
 
-        const isRotating =
-            this.pointerType === 'mouse' &&
-            this.dragging;
+        // Короткое касание обрабатывает BouquetGestures. Физика букв
+        // нужна только при удержании, пока палец не начал вращать букет.
+        const waitingForHold = this.pointerType === 'touch' && this.pressed &&
+            performance.now() - this.pressTime < holdDelay;
 
         const isPinching = this.pointers.size > 1;
 
@@ -209,7 +210,8 @@ export class PointerController {
             !this.active ||
             // После затухания силы неподвижный курсор больше не требует raycast.
             (!this.pressed && distance === 0 && this.intensity < .001) ||
-            isRotating ||
+            this.dragging ||
+            waitingForHold ||
             isPinching
         ) {
             this.hasIntersection = false;

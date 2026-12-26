@@ -20,6 +20,15 @@ import {
     bloomConfig,
 } from '../config/postprocessing';
 
+// Уменьшаем только буферы размытия. Буквы и модели остаются в полном разрешении.
+class SceneBloom extends UnrealBloomPass {
+    override setSize(width: number, height: number): void {
+        const scale = matchMedia('(pointer: coarse)').matches
+            ? Math.min(1, 960 / Math.max(width, height)) : 1;
+        super.setSize(Math.round(width * scale), Math.round(height * scale));
+    }
+}
+
 export class PostProcessing {
     private readonly composer: EffectComposer;
 
@@ -50,7 +59,7 @@ export class PostProcessing {
             camera,
         );
 
-        this.bloomPass = new UnrealBloomPass(
+        this.bloomPass = new SceneBloom(
             size,
             bloomConfig.strength,
             bloomConfig.radius,

@@ -1,0 +1,116 @@
+.wallpaper-trigger {
+    position: fixed;
+    right: max(3vw, 14px, env(safe-area-inset-right));
+    top: max(3dvh, 12px, env(safe-area-inset-top));
+    min-height: 44px;
+    background: #100b1699;
+    border: 1px solid #ffc5d14d;
+    border-radius: 25px;
+    padding: 0 17px;
+    font: italic 17px Georgia, serif;
+    color: #ffe5e9;
+    cursor: pointer;
+}
+.wallpaper-trigger:hover { background: #462234aa; }
+.wallpaper-trigger:focus-visible, .wallpaper :focus-visible { outline: 2px solid #98d7ff; outline-offset: 3px; }
+.wallpaper {
+    background: #18111d;
+    border: 1px solid #ffd1d933;
+    color: #ffe7eb;
+    border-radius: 22px;
+    width: min(940px,94vw);
+    max-height: 94dvh;
+    max-width: 94vw;
+    padding: clamp(16px,3vw,36px);
+    font: 15px/1.45 system-ui, sans-serif;
+    accent-color: #f3abc2;
+}
+.wallpaper::backdrop { background: #07040bd9; }
+.wallpaper[open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(37%, 312px);
+    gap: clamp(20px,4vw,48px);
+    align-items: center;
+}
+.wallpaper h2 { font: italic clamp(22px,2.4vw,30px) Georgia, serif; margin: 0 0 24px; }
+.wallpaper button, .wallpaper select { font: inherit; color: inherit; cursor: pointer; }
+.wallpaper .wp-close {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 44px;
+    height: 44px;
+    border: none;
+    background: transparent;
+    font: 26px Georgia, serif;
+}
+.wp-preview {
+    display: grid;
+    place-items: center;
+    height: clamp(370px,69dvh,640px);
+    min-width: 0;
+}
+.wp-preview canvas {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: clamp(370px,69dvh,640px);
+    border-radius: 9px;
+    box-shadow: 0 0 0 1px #ffffff20, 0 8px 26px #05020980;
+}
+.wp-devices { display: flex; padding: 3px; background: #09070e; border-radius: 12px; }
+.wp-devices button { flex: 1; background: transparent; border: 0; min-height: 40px; border-radius: 9px; }
+.wp-devices [aria-pressed=true] { background: #46283c; }
+.wallpaper label:not([hidden]) { display: block; margin-top: 20px; }
+.wallpaper select {
+    display: block;
+    margin-top: 7px;
+    background: #100b16;
+    border: 1px solid #ffced539;
+    border-radius: 9px;
+    padding: 10px;
+    width: 100%;
+    height: 46px;
+}
+.wallpaper output { float: right; color: #eeb1c5; }
+.wallpaper input[type=range] { display: block; width: 100%; margin: 4px 0 0; height: 28px; }
+.wallpaper input[type=checkbox] { margin: 0 10px 0 0; width: 18px; height: 18px; vertical-align: middle; }
+.wallpaper .wp-save {
+    width: 100%;
+    margin-top: 26px;
+    border: 0;
+    border-radius: 25px;
+    background: #ffd2dc;
+    color: #401b2c;
+    font-weight: 600;
+    min-height: 48px;
+}
+.wp-save:disabled { opacity: .6; }
+.wp-status { text-align: center; min-height: 26px; padding-top: 6px; font-size: 14px; }
+.wp-status a { color: #ffd2dc; }
+@media (max-width: 720px) and (orientation: portrait) {
+    .wallpaper[open] { grid-template-columns: 1fr; gap: 16px; padding: 18px; }
+    .wp-preview { height: min(37dvh,350px); }
+    .wp-preview canvas { max-height: min(37dvh,350px); max-width: 77vw; }
+    .wallpaper h2 { text-align: center; margin-bottom: 12px; }
+    .wallpaper label:not([hidden]) { margin-top: 12px; }
+    .wallpaper .wp-save { margin-top: 18px; }
+    .wallpaper-trigger { font-size: 15px; padding-inline: 12px; }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+    .wallpaper[open] { grid-template-columns: minmax(0,1fr) minmax(225px,42%); padding: 14px; }
+    .wp-preview { height: 75dvh; position: sticky; top: 8px; }
+    .wp-preview canvas { max-height: 75dvh; }
+    .wallpaper h2 { font-size: 19px; margin-bottom: 8px; }
+    .wallpaper label:not([hidden]), .wallpaper .wp-save { margin-top: 9px; }
+}
+.wallpaper.landscape-frame .wp-preview { height: auto; }
+@media (max-aspect-ratio: 1/1) {
+    body:has(.ceratosaurus.lit) .wallpaper-trigger { visibility: hidden; }
+    .wallpaper.landscape-frame .wp-preview { margin-top: 26px; }
+}
+@media (max-height: 490px) and (orientation: landscape) {
+    .wallpaper section { padding-right: 20px; }
+    .wallpaper h2 { padding-right: 16px; }
+    .wallpaper .wp-preview { align-self: start; }
+}

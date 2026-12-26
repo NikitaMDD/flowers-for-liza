@@ -7,6 +7,7 @@ export class CardController {
     private readonly sheet = document.createElement('div');
     private readonly ray = new THREE.Raycaster();
     private flight?: Animation;
+    private reading = false;
     private restore?: () => void;
 
     constructor(
@@ -35,12 +36,16 @@ export class CardController {
         // На touch браузер может отправить click уже в открывшийся диалог.
         let pressedBackdrop = false;
         this.dialog.onpointerdown = event => {
-            pressedBackdrop = event.target === this.dialog;
+            pressedBackdrop = this.reading && event.isPrimary && event.target === this.dialog;
         };
         this.dialog.onclick = event => {
             if (pressedBackdrop && event.target === this.dialog) this.close();
             pressedBackdrop = false;
         };
+    }
+
+    public get isOpen(): boolean {
+        return this.dialog.open;
     }
 
     public hit(event: PointerEvent) {
@@ -67,6 +72,8 @@ export class CardController {
     }
 
     public open(card: THREE.Mesh): void {
+        if (this.dialog.open) return;
+        this.reading = false;
         const enabled = this.controls.enabled;
         this.controls.enabled = false;
         this.dialog.showModal();
@@ -85,6 +92,8 @@ export class CardController {
         this.restore = () => {
             card.visible = true;
             this.controls.enabled = enabled;
+            this.flight?.cancel();
+            this.flight = undefined;
             this.dialog.close();
             this.restore = undefined;
         };
@@ -92,16 +101,23 @@ export class CardController {
             { transform: `translate(${x}px, ${y}px) rotate(${Math.atan2(axis.y, axis.x)}rad) scale(${scale}) rotateY(-180deg)` },
             { transform: 'translate(0,0) rotate(0rad) scale(1) rotateY(0deg)' },
         ], {
-            duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 650,
-            easing: 'cubic-bezier(.22,.7,.24,1)',
+            duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 850,
+            easing: 'cubic-bezier(.25,.65,.25,1)',
+            fill: 'both',
         });
+        this.flight.onfinish = () => { this.reading = true; };
     }
 
     private close = (): void => {
         const flight = this.flight;
-        if (!flight || flight.playbackRate < 0) return;
+        if (!flight || !this.reading) return;
+        this.reading = false;
         if (!flight.effect?.getTiming().duration) return this.restore?.();
-        flight.onfinish = () => this.restore?.();
+        this.dialog.classList.add('returning');
+        flight.onfinish = () => {
+            this.dialog.classList.remove('returning');
+            this.restore?.();
+        };
         flight.reverse();
     };
 
